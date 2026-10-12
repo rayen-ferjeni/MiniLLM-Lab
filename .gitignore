@@ -4,3 +4,5 @@ __pycache__/
 data/*.txt
 data/*.bin
 checkpoints/*.pt
+checkpoints/*.bin
+cpp/engine.exe
