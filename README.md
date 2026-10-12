@@ -7,7 +7,7 @@ Mini GPT (decoder-only Transformer) built from scratch with PyTorch.
 - [x] Embeddings + causal self-attention
 - [x] GPT model (4.26M params) + training loop
 - [x] First CPU run: val loss 8.34 -> 3.15 (ppl 23.2)
-- [ ] Text generation (greedy, temperature, top-k, top-p)
+- [x] Text generation (greedy, temperature, top-k, top-p)
 - [ ] KV cache
 - [ ] Mixture-of-Experts (router + load balancing)
 - [ ] C++ inference engine
