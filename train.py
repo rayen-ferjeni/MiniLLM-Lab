@@ -9,8 +9,9 @@ assert mode in ("dense", "moe"), "usage: python train.py [dense|moe]"
 
 # ---------- réglages ----------
 device = "cuda" if torch.cuda.is_available() else "cpu"
-cfg = GPTConfig(use_moe=(mode == "moe"))
-
+aux_w = float(sys.argv[2]) if len(sys.argv) > 2 else 0.01
+tag = mode if (mode == "dense" or aux_w == 0.01) else f"moe_aux{aux_w:g}"
+cfg = GPTConfig(use_moe=(mode == "moe"), aux_weight=aux_w)
 if device == "cuda":
     batch_size, max_iters = 64, 5000
 else:                               # CPU: version réduite pour tester

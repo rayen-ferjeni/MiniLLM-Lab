@@ -7,7 +7,8 @@ from tokenizer.tokenizer import BPETokenizer
 from generation.sampling import generate
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
-ckpt = torch.load("checkpoints/best.pt", map_location=device)
+name = sys.argv[1] if len(sys.argv) > 1 else "dense"
+ckpt = torch.load(f"checkpoints/{name}.pt", map_location=device)
 cfg = GPTConfig(**ckpt["cfg"])
 model = GPT(cfg).to(device)
 model.load_state_dict(ckpt["model"])
