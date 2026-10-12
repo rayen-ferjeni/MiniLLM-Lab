@@ -4,6 +4,7 @@ import torch.nn.functional as F
 from model.embeddings import Embeddings
 from model.attention import CausalSelfAttention
 from model.ffn import FFN
+from model.moe import MoE
 
 class Block(nn.Module):
     def __init__(self, cfg):
@@ -11,7 +12,7 @@ class Block(nn.Module):
         self.ln1 = nn.LayerNorm(cfg.n_embd)
         self.attn = CausalSelfAttention(cfg)
         self.ln2 = nn.LayerNorm(cfg.n_embd)
-        self.ffn = FFN(cfg)
+        self.ffn = MoE(cfg) if cfg.use_moe else FFN(cfg)
 
     def forward(self, x, past_kv=None, use_cache=False):
         if use_cache:
@@ -63,6 +64,9 @@ class GPT(nn.Module):
         loss = None
         if targets is not None:
             loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1))
+            if self.cfg.use_moe and self.training:
+                aux = sum(b.ffn.aux_loss for b in self.blocks) / len(self.blocks)
+                loss = loss + self.cfg.aux_weight * aux
 
         if use_cache:
             return logits, loss, presents

@@ -8,3 +8,8 @@ class GPTConfig:
     n_head: int = 4          # nombre de têtes d'attention
     n_embd: int = 256        # taille des vecteurs
     dropout: float = 0.1
+    use_moe: bool = False
+    n_expert: int = 8
+    top_k: int = 2
+    expert_hidden: int = 512
+    aux_weight: float = 0.01

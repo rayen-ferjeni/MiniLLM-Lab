@@ -1,13 +1,15 @@
-import os, time, math, csv
+import os, sys, time, math, csv
 import numpy as np
 import torch
 from model.config import GPTConfig
 from model.transformer import GPT
 
+mode = sys.argv[1] if len(sys.argv) > 1 else "dense"      # "dense" ou "moe"
+assert mode in ("dense", "moe"), "usage: python train.py [dense|moe]"
 
 # ---------- réglages ----------
 device = "cuda" if torch.cuda.is_available() else "cpu"
-cfg = GPTConfig()
+cfg = GPTConfig(use_moe=(mode == "moe"))
 
 if device == "cuda":
     batch_size, max_iters = 64, 5000
@@ -18,12 +20,11 @@ max_lr, min_lr = 1e-3, 1e-4
 warmup_iters = 100
 eval_every, eval_batches = 250, 20
 grad_clip = 1.0
-print(f"device: {device} | batch: {batch_size} | iters: {max_iters}")
+print(f"mode: {mode} | device: {device} | batch: {batch_size} | iters: {max_iters}")
 
 # ---------- données ----------
 train_data = np.memmap("data/train.bin", dtype=np.uint16, mode="r")
 val_data = np.memmap("data/val.bin", dtype=np.uint16, mode="r")
-print(f"train tokens: {len(train_data):,} | val tokens: {len(val_data):,}")
 
 def get_batch(split):
     data = train_data if split == "train" else val_data
@@ -38,10 +39,10 @@ print(f"paramètres: {model.num_params()/1e6:.2f}M")
 optimizer = torch.optim.AdamW(model.parameters(), lr=max_lr, betas=(0.9, 0.95), weight_decay=0.1)
 
 def get_lr(it):
-    if it < warmup_iters:                          # montée progressive
+    if it < warmup_iters:
         return max_lr * (it + 1) / warmup_iters
     progress = (it - warmup_iters) / (max_iters - warmup_iters)
-    return min_lr + 0.5 * (max_lr - min_lr) * (1 + math.cos(math.pi * progress))  # descente cosinus
+    return min_lr + 0.5 * (max_lr - min_lr) * (1 + math.cos(math.pi * progress))
 
 @torch.no_grad()
 def estimate_loss():
@@ -51,14 +52,24 @@ def estimate_loss():
         losses = []
         for _ in range(eval_batches):
             x, y = get_batch(split)
-            _, loss = model(x, y)
+            _, loss = model(x, y)          # en mode eval: loss pure, sans loss d'équilibrage
             losses.append(loss.item())
         out[split] = sum(losses) / len(losses)
     model.train()
     return out
 
+@torch.no_grad()
+def expert_usage():
+    """Part des tokens reçue par chaque expert, pour chaque couche (idéal: 12.5%)"""
+    model.eval()
+    x, y = get_batch("val")
+    model(x, y)
+    model.train()
+    return [(b.ffn.last_counts / b.ffn.last_counts.sum()).tolist() for b in model.blocks]
+
 # ---------- boucle ----------
 os.makedirs("checkpoints", exist_ok=True)
+ckpt_path = f"checkpoints/{mode}.pt"
 log = []
 best_val = float("inf")
 model.train()
@@ -73,11 +84,15 @@ for it in range(max_iters + 1):
         l = estimate_loss()
         dt = time.time() - t0
         print(f"iter {it:5d} | train {l['train']:.3f} | val {l['val']:.3f} "
-              f"| ppl {math.exp(l['val']):.1f} | lr {lr:.2e} | {dt:.0f}s")
+              f"| ppl {math.exp(l['val']):.1f} | lr {lr:.2e} | {dt:.0f}s", flush=True)
+        if mode == "moe":
+            u = expert_usage()
+            print("   part des experts (min-max par couche, idéal 12.5%): " +
+                  " | ".join(f"L{i} {min(r)*100:.0f}-{max(r)*100:.0f}%" for i, r in enumerate(u)), flush=True)
         log.append((it, l["train"], l["val"]))
         if l["val"] < best_val:
             best_val = l["val"]
-            torch.save({"model": model.state_dict(), "cfg": cfg.__dict__}, "checkpoints/best.pt")
+            torch.save({"model": model.state_dict(), "cfg": cfg.__dict__}, ckpt_path)
         if it == max_iters:
             break
 
@@ -91,8 +106,10 @@ for it in range(max_iters + 1):
 # ---------- vitesse + courbe ----------
 total_tokens = max_iters * batch_size * cfg.block_size
 print(f"tokens/sec (moyenne): {total_tokens / (time.time() - t0):,.0f}")
+if device == "cuda":
+    print(f"mémoire GPU max: {torch.cuda.max_memory_allocated()/1e9:.2f} GB")
 
-with open("checkpoints/log.csv", "w", newline="") as f:
+with open(f"checkpoints/log_{mode}.csv", "w", newline="") as f:
     w = csv.writer(f)
     w.writerow(["iter", "train_loss", "val_loss"])
     w.writerows(log)
@@ -104,5 +121,5 @@ its, tr, va = zip(*log)
 plt.plot(its, tr, label="train")
 plt.plot(its, va, label="val")
 plt.xlabel("iteration"); plt.ylabel("loss"); plt.legend(); plt.grid(alpha=0.3)
-plt.savefig("checkpoints/loss.png", dpi=120)
-print("Courbe sauvegardée: checkpoints/loss.png")
+plt.savefig(f"checkpoints/loss_{mode}.png", dpi=120)
+print(f"Courbe sauvegardée: checkpoints/loss_{mode}.png")
