@@ -21,7 +21,8 @@ max_lr, min_lr = 1e-3, 1e-4
 warmup_iters = 100
 eval_every, eval_batches = 250, 20
 grad_clip = 1.0
-print(f"mode: {mode} | device: {device} | batch: {batch_size} | iters: {max_iters}")
+print(f"mode: {tag} | device: {device} | batch: {batch_size} | iters: {max_iters}")
+
 
 # ---------- données ----------
 train_data = np.memmap("data/train.bin", dtype=np.uint16, mode="r")
@@ -70,7 +71,7 @@ def expert_usage():
 
 # ---------- boucle ----------
 os.makedirs("checkpoints", exist_ok=True)
-ckpt_path = f"checkpoints/{mode}.pt"
+ckpt_path = f"checkpoints/{tag}.pt"
 log = []
 best_val = float("inf")
 model.train()
@@ -110,7 +111,7 @@ print(f"tokens/sec (moyenne): {total_tokens / (time.time() - t0):,.0f}")
 if device == "cuda":
     print(f"mémoire GPU max: {torch.cuda.max_memory_allocated()/1e9:.2f} GB")
 
-with open(f"checkpoints/log_{mode}.csv", "w", newline="") as f:
+with open(f"checkpoints/log_{tag}.csv", "w", newline="") as f:
     w = csv.writer(f)
     w.writerow(["iter", "train_loss", "val_loss"])
     w.writerows(log)
@@ -122,5 +123,5 @@ its, tr, va = zip(*log)
 plt.plot(its, tr, label="train")
 plt.plot(its, va, label="val")
 plt.xlabel("iteration"); plt.ylabel("loss"); plt.legend(); plt.grid(alpha=0.3)
-plt.savefig(f"checkpoints/loss_{mode}.png", dpi=120)
-print(f"Courbe sauvegardée: checkpoints/loss_{mode}.png")
+plt.savefig(f"checkpoints/loss_{tag}.png", dpi=120)
+print(f"Courbe sauvegardée: checkpoints/loss_{tag}.png")

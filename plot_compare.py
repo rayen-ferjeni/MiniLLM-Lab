@@ -10,7 +10,8 @@ def load(path):
 
 runs = [
     ("Dense (4.26M)", "checkpoints/log_dense.csv"),
-    ("MoE (10.56M total, 4.27M actifs)", "checkpoints/log_moe.csv"),
+    ("MoE (10.56M, 4.27M actifs)", "checkpoints/log_moe.csv"),
+    ("MoE sans équilibrage", "checkpoints/log_moe_aux0.csv"),
 ]
 for name, path in runs:
     its, va = load(path)
