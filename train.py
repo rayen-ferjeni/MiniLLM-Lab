@@ -4,6 +4,7 @@ import torch
 from model.config import GPTConfig
 from model.transformer import GPT
 
+
 # ---------- réglages ----------
 device = "cuda" if torch.cuda.is_available() else "cpu"
 cfg = GPTConfig()
