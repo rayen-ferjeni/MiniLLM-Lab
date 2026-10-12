@@ -35,3 +35,15 @@ def generate(model, idx, max_new_tokens=150, temperature=0.8, top_k=50, top_p=0.
         if eos_id is not None and next_id.item() == eos_id:
             break
     return idx
+@torch.no_grad()
+def generate_cached(model, idx, max_new_tokens=150, temperature=0.8, top_k=50, top_p=0.9, eos_id=None):
+    model.eval()
+    max_new = min(max_new_tokens, model.cfg.block_size - idx.size(1))   # limite: 256 positions
+    logits, _, past = model(idx, use_cache=True)          # 1) prompt entier, une seule fois
+    for _ in range(max_new):
+        next_id = sample_next(logits[:, -1, :], temperature, top_k, top_p)
+        idx = torch.cat([idx, next_id], dim=1)
+        if eos_id is not None and next_id.item() == eos_id:
+            break
+        logits, _, past = model(next_id, past_kvs=past, use_cache=True)  # 2) un seul token
+    return idx

@@ -13,7 +13,12 @@ class Block(nn.Module):
         self.ln2 = nn.LayerNorm(cfg.n_embd)
         self.ffn = FFN(cfg)
 
-    def forward(self, x):
+    def forward(self, x, past_kv=None, use_cache=False):
+        if use_cache:
+            a, present = self.attn(self.ln1(x), past_kv=past_kv, use_cache=True)
+            x = x + a
+            x = x + self.ffn(self.ln2(x))
+            return x, present
         x = x + self.attn(self.ln1(x))
         x = x + self.ffn(self.ln2(x))
         return x
@@ -39,18 +44,28 @@ class GPT(nn.Module):
         elif isinstance(m, nn.Embedding):
             nn.init.normal_(m.weight, mean=0.0, std=0.02)
 
-    def forward(self, idx, targets=None):
-        x = self.emb(idx)                     # (B, T, C)
-        for block in self.blocks:
-            x = block(x)
+    def forward(self, idx, targets=None, past_kvs=None, use_cache=False):
+        start_pos = 0 if past_kvs is None else past_kvs[0][0].size(2)
+        x = self.emb(idx, start_pos)
+
+        presents = []
+        for i, block in enumerate(self.blocks):
+            if use_cache:
+                past = None if past_kvs is None else past_kvs[i]
+                x, present = block(x, past_kv=past, use_cache=True)
+                presents.append(present)
+            else:
+                x = block(x)
+
         x = self.ln_f(x)
-        logits = self.lm_head(x)              # (B, T, vocab_size)
+        logits = self.lm_head(x)
 
         loss = None
         if targets is not None:
-            loss = F.cross_entropy(
-                logits.view(-1, logits.size(-1)), targets.view(-1)
-            )
+            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1))
+
+        if use_cache:
+            return logits, loss, presents
         return logits, loss
 
     def num_params(self):
